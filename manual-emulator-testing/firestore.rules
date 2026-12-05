@@ -1,11 +1,48 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /messages/{message} {
-      // Note: these are extremely basic rules but these rules are NOT secure enough
-      // for a production chat app.
-      allow read: if request.auth.token.email != null;
-      allow write: if request.resource.data.keys().hasOnly(['text', 'time'])
+
+    // ---- Who is an administrator (verified emails only) ----
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          'ikazedigital@gmail.com',
+          'theonesteniyibigira4@gmail.com',
+          'theonesteniyibigira6@gmail.com',
+          'gskinyambi@gmail.com'
+        ];
+    }
+
+    // ---- ADMIN: full control of the whole platform ----
+    // (registrations, statistics, leaders/staff, gallery, contacts, anything new)
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+
+    // ---- PUBLIC: read the website content only ----
+    match /siteContent/{docId} {
+      allow read: if true;
+    }
+    match /gallery/{photoId} {
+      allow read: if true;
+    }
+
+    // ---- PUBLIC: submit a learner registration (cannot read or change it) ----
+    match /registrations/{regId} {
+      allow create: if request.resource.data.keys().hasOnly([
+          'referenceId','parentName','parentRelationship','parentPhone','parentEmail',
+          'parentAddress','learnerName','learnerGender','learnerDob','learnerLevel',
+          'learnerClass','previousSchool','applicationNote','status','submittedAt'
+        ])
+        && request.resource.data.keys().hasAll(['parentName','parentPhone','learnerName','learnerLevel'])
+        && request.resource.data.referenceId == regId
+        && request.resource.data.status == 'Pending'
+        && request.resource.data.parentName is string
+        && request.resource.data.parentName.size() > 0 && request.resource.data.parentName.size() < 200
+        && request.resource.data.learnerName is string
+        && request.resource.data.learnerName.size() > 0 && request.resource.data.learnerName.size() < 200
+        && request.resource.data.applicationNote.size() < 1500;
     }
   }
 }
